@@ -1,11 +1,17 @@
 import axios from "axios";
+import { supabase } from "./supabase";
 
 export const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 export const API = `${BACKEND_URL}/api`;
 
 export const api = axios.create({
   baseURL: API,
-  withCredentials: true,
+});
+
+api.interceptors.request.use(async (config) => {
+  const { data } = await supabase.auth.getSession();
+  if (data.session) config.headers.Authorization = `Bearer ${data.session.access_token}`;
+  return config;
 });
 
 export function formatApiErrorDetail(detail) {

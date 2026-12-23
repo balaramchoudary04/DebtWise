@@ -26,7 +26,7 @@ Across all strategies, the engine automatically simulates the rollover effect: w
 * **Plaid Account Syncing**: Links directly to financial institutions to securely import active credit card and loan accounts, capturing real-time balances, interest rates, and next payment due dates automatically.
 * **Subscription Management**: Integrates Stripe checkout and webhooks to manage premium accounts, granting users access to unlimited debt slots, custom payoff sequencing, and the interactive simulator.
 * **Background Reminders**: Runs a recurring daily worker that calculates upcoming payment due dates and sends automated email (via Resend) and SMS (via Twilio) alerts 3 days before and on the actual due date to prevent missed payments.
-* **Security & Lockout**: Implements secure HTTP-only JWT cookies for session management and a brute-force prevention system that locks out accounts/IPs after consecutive failed login attempts.
+* **Sign-in and Security**: Supabase Auth handles email and Google sign-in. Data is reachable only through the API, and Plaid access tokens are encrypted before storage.
 
 ---
 
@@ -36,13 +36,25 @@ DebtWise is designed as a decoupled full-stack application:
 
 * **Frontend (React)**: Built as a single-page application using React 19, React Router 7, Radix UI primitives, and Tailwind CSS. It uses a high-contrast dark theme with glassmorphic cards and glowing visual states.
 * **Backend (FastAPI)**: A lightweight, asynchronous Python API using Pydantic v2 for strict request validation and structured schemas.
-* **Database (MongoDB)**: Utilizes the Motor async driver to manage user records, active debts, encrypted Plaid items, transaction states, and reminder logs.
-* **Testing (Pytest)**: Integrates a comprehensive integration and unit test suite covering auth flows, strategy simulations, limits, and automated workers.
+* **Database (Supabase Postgres)**: accessed with asyncpg. The schema is in `supabase/migrations`.
+* **Testing (Pytest)**: API tests run against a temporary local Postgres.
 
 ---
 
-## Running the Project
+## Setup
 
-* **Backend Dev Server**: `uvicorn server:app --reload` (started within the `backend` directory)
-* **Frontend Dev Server**: `npm start` (started within the `frontend` directory)
-* **Run Tests**: `pytest backend/tests`
+1. Create a Supabase project, open the SQL editor and run `supabase/migrations/20261223000000_init.sql`.
+2. Copy `backend/.env.example` to `backend/.env` and `frontend/.env.example` to `frontend/.env`, then fill them in.
+3. In Supabase, under Authentication > URL Configuration, set the site URL to `http://localhost:3000` and allow `http://localhost:3000/login` as a redirect. Enable the Google provider if you want Google sign-in.
+4. Backend: `cd backend && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt && .venv/bin/uvicorn server:app --reload`
+5. Frontend: `cd frontend && npm ci && npm start`
+6. Tests: `cd backend && .venv/bin/pip install -r requirements-dev.txt && .venv/bin/python -m pytest tests`
+
+To give an account premium for testing, run in the SQL editor:
+
+```sql
+update public.profiles set premium_until = now() + interval '1 year', plan = 'annual'
+where id = (select id from auth.users where email = 'you@example.com');
+```
+
+For Stripe, add a webhook for `<backend URL>/api/webhook/stripe` with the events `checkout.session.completed` and `checkout.session.async_payment_succeeded`, and put its signing secret in `STRIPE_WEBHOOK_SECRET`.

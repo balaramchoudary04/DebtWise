@@ -179,14 +179,14 @@ export default function Strategies() {
             <Zap className="w-3.5 h-3.5 text-amber-400" />
             0% Transfer Radar
             <span className="text-[10px] bg-emerald-500/20 text-emerald-300 px-1.5 py-0.5 rounded font-bold">
-              Save $2k+
+              Lower APR
             </span>
           </button>
         </div>
       </div>
 
       {/* ======================================================== */}
-      <!-- ONBOARDING GATE: WHEN NO ACCOUNTS CONNECTED -->
+      {/* ONBOARDING GATE: WHEN NO ACCOUNTS CONNECTED */}
       {/* ======================================================== */}
       {hasNoAccounts ? (
         <div className="glass rounded-3xl p-6 sm:p-10 border border-blue-500/30 relative overflow-hidden animate-fadeIn">
@@ -311,7 +311,7 @@ export default function Strategies() {
                         High APR Relief Opportunity Detected
                       </div>
                       <p className="text-xs text-slate-200 mt-0.5">
-                        You have cards with up to <strong className="text-white font-semibold">{Math.max(...debts.map((d) => d.apr || 0)).toFixed(1)}% APR</strong>. Moving them to a 0% intro balance transfer card could save you over <strong className="text-emerald-400 font-semibold">$2,000+ in compound interest</strong>.
+                        You have cards with up to <strong className="text-white font-semibold">{Math.max(...debts.map((d) => d.apr || 0)).toFixed(1)}% APR</strong>. Moving them to a 0% intro balance transfer card could reduce the interest you pay, depending on fees and approval.
                       </p>
                     </div>
                   </div>

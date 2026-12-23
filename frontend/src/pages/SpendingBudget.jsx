@@ -27,6 +27,7 @@ import {
   TrendingUp,
 } from "lucide-react";
 import { toast } from "sonner";
+import { thisMonthSpending, sumAmounts, withSpent } from "../lib/budget";
 import { useNavigate, useLocation } from "react-router-dom";
 
 export default function SpendingBudget() {
@@ -34,43 +35,20 @@ export default function SpendingBudget() {
   const location = useLocation();
 
   // State: Budget & Income
-  const [budgetIncome, setBudgetIncome] = useState(5200);
+  const [budgetIncome, setBudgetIncome] = useState(0);
   const [budgetPayFrequency, setBudgetPayFrequency] = useState("monthly");
   const [budgetMode, setBudgetMode] = useState("custom"); // "custom" | "auto_debt"
   const [autoIntensity, setAutoIntensity] = useState("balanced");
   const [showAutoBuildModal, setShowAutoBuildModal] = useState(false);
   const [autoBuildResult, setAutoBuildResult] = useState(null);
-  const [totalMin, setTotalMin] = useState(880);
+  const [totalMin, setTotalMin] = useState(0);
 
   // Categories State
-  const [categories, setCategories] = useState([
-    { id: "housing", name: "Housing", spent: 1650, budget: 1650, icon: "Home" },
-    { id: "groceries", name: "Groceries", spent: 520, budget: 550, icon: "ShoppingBag" },
-    { id: "utilities", name: "Utilities", spent: 240, budget: 250, icon: "Zap" },
-    { id: "transportation", name: "Transportation", spent: 380, budget: 400, icon: "Car" },
-    { id: "healthcare", name: "Healthcare", spent: 160, budget: 180, icon: "HeartPulse" },
-    { id: "dining", name: "Food & Dining", spent: 310, budget: 350, icon: "Utensils" },
-    { id: "shopping", name: "Shopping", spent: 220, budget: 250, icon: "ShoppingBag" },
-    { id: "entertainment", name: "Entertainment", spent: 140, budget: 150, icon: "Film" },
-    { id: "subscriptions", name: "Subscriptions", spent: 70, budget: 70, icon: "Sparkles" },
-  ]);
+  const [savedCategories, setCategories] = useState([]);
 
   // Transactions State
-  const [transactions, setTransactions] = useState([
-    { transaction_id: "tx-1", name: "Whole Foods Market", account_name: "Chase Total Checking (••4921)", amount: 142.50, date: "2026-10-25", category: "Food & Dining", is_spending: true, is_internal_transfer: false },
-    { transaction_id: "tx-2", name: "Con Edison Electric & Gas", account_name: "Chase Total Checking (••4921)", amount: 185.00, date: "2026-10-24", category: "Utilities", is_spending: true, is_internal_transfer: false },
-    { transaction_id: "tx-3", name: "Chipotle Mexican Grill", account_name: "Amex Blue Cash (••1024)", amount: 24.80, date: "2026-10-24", category: "Food & Dining", is_spending: true, is_internal_transfer: false },
-    { transaction_id: "tx-4", name: "Target Supercenter", account_name: "Capital One SavorOne (••8832)", amount: 118.40, date: "2026-10-23", category: "Shopping", is_spending: true, is_internal_transfer: false },
-    { transaction_id: "tx-5", name: "Chase Sapphire Payment (Internal Transfer)", account_name: "Chase Total Checking (••4921)", amount: 350.00, date: "2026-10-22", category: "Debt Transfer (Excluded)", is_spending: false, is_internal_transfer: true },
-    { transaction_id: "tx-6", name: "Trader Joe's", account_name: "Amex Blue Cash (••1024)", amount: 88.40, date: "2026-10-21", category: "Groceries", is_spending: true, is_internal_transfer: false },
-    { transaction_id: "tx-7", name: "Shell Oil / Fuel Station", account_name: "Capital One SavorOne (••8832)", amount: 48.00, date: "2026-10-20", category: "Transportation", is_spending: true, is_internal_transfer: false },
-    { transaction_id: "tx-8", name: "CVS Pharmacy & Care", account_name: "Bank of America Checking (••3319)", amount: 45.20, date: "2026-10-19", category: "Healthcare", is_spending: true, is_internal_transfer: false },
-    { transaction_id: "tx-9", name: "AMC Theatres Movies & Snacks", account_name: "Capital One SavorOne (••8832)", amount: 38.50, date: "2026-10-18", category: "Entertainment", is_spending: true, is_internal_transfer: false },
-    { transaction_id: "tx-10", name: "Amazon Marketplace", account_name: "Amex Blue Cash (••1024)", amount: 74.90, date: "2026-10-17", category: "Shopping", is_spending: true, is_internal_transfer: false },
-    { transaction_id: "tx-11", name: "Verizon Wireless & Fios", account_name: "Chase Total Checking (••4921)", amount: 125.00, date: "2026-10-16", category: "Utilities", is_spending: true, is_internal_transfer: false },
-    { transaction_id: "tx-12", name: "Citi Double Cash Payment (Transfer)", account_name: "Chase Total Checking (••4921)", amount: 210.00, date: "2026-10-14", category: "Debt Transfer (Excluded)", is_spending: false, is_internal_transfer: true },
-    { transaction_id: "tx-13", name: "Apartment Rent Direct Debit", account_name: "Chase Total Checking (••4921)", amount: 1650.00, date: "2026-10-01", category: "Housing", is_spending: true, is_internal_transfer: false },
-  ]);
+  const [transactions, setTransactions] = useState([]);
+  const categories = withSpent(savedCategories, transactions);
 
   // Filters & Tabs
   const [txSearch, setTxSearch] = useState("");
@@ -82,13 +60,13 @@ export default function SpendingBudget() {
   const [showEditBudgetModal, setShowEditBudgetModal] = useState(false);
   const [draftCategories, setDraftCategories] = useState([]);
   const [showIncomeModal, setShowIncomeModal] = useState(false);
-  const [tempIncomeVal, setTempIncomeVal] = useState("5200");
+  const [tempIncomeVal, setTempIncomeVal] = useState("");
   const [tempPayFreq, setTempPayFreq] = useState("monthly");
   const [showSpentBreakdownModal, setShowSpentBreakdownModal] = useState(false);
   const [showAddTxModal, setShowAddTxModal] = useState(false);
   const [newTxName, setNewTxName] = useState("");
   const [newTxAmount, setNewTxAmount] = useState("");
-  const [newTxAccount, setNewTxAccount] = useState("Chase Total Checking (••4921)");
+  const [newTxAccount, setNewTxAccount] = useState("Checking");
   const [newTxCategory, setNewTxCategory] = useState("Food & Dining");
   const [newTxDate, setNewTxDate] = useState(new Date().toISOString().split("T")[0]);
   const [showAddCategoryModal, setShowAddCategoryModal] = useState(false);
@@ -107,12 +85,12 @@ export default function SpendingBudget() {
         if (bRes.data.budget_mode) setBudgetMode(bRes.data.budget_mode);
         if (bRes.data.categories?.length) setCategories(bRes.data.categories);
       }
-      if (tRes?.data?.length) {
+      if (Array.isArray(tRes?.data)) {
         setTransactions(tRes.data);
       }
       if (dRes?.data?.length) {
         const sumMins = dRes.data.reduce((s, d) => s + (parseFloat(d.min_payment) || 0), 0);
-        setTotalMin(sumMins || 880);
+        setTotalMin(sumMins);
       }
     });
   }, []);
@@ -136,7 +114,7 @@ export default function SpendingBudget() {
         if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
       }, 150);
     }
-  }, [location.search, categories]);
+  }, [location.search, savedCategories]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const saveBudgetSettings = (updatedBudget) => {
     api.put("/user/budget-planner", updatedBudget).catch(() => {});
@@ -158,7 +136,8 @@ export default function SpendingBudget() {
     setDraftCategories((prev) =>
       prev.map((c) => {
         const spent = parseFloat(c.spent) || 0;
-        const rounded = Math.round(Math.max(40, spent * 1.10) / 10) * 10;
+        if (!spent) return c;
+        const rounded = Math.round((spent * 1.10) / 10) * 10;
         return { ...c, budget: rounded, auto_recommended: false };
       })
     );
@@ -171,7 +150,8 @@ export default function SpendingBudget() {
       prev.map((cat) => {
         const flexible = ["dining", "shopping", "entertainment", "subscriptions", "groceries", "transportation"].includes(cat.id);
         if (flexible) {
-          const spent = parseFloat(cat.spent) || 100;
+          const spent = parseFloat(cat.spent) || 0;
+          if (!spent) return cat;
           const cut = Math.round(spent * 0.4 * trimRatio);
           return { ...cat, budget: Math.max(40, Math.round(spent - cut)), auto_recommended: true };
         }
@@ -313,7 +293,7 @@ export default function SpendingBudget() {
       toast.error("Please enter a category name.");
       return;
     }
-    const budgetVal = parseFloat(newCatBudget) || 100;
+    const budgetVal = parseFloat(newCatBudget) || 0;
     const newCat = {
       id: `cat-${Date.now()}`,
       name: newCatName.trim(),
@@ -337,18 +317,13 @@ export default function SpendingBudget() {
     toast.success(`Added category "${newCat.name}"!`);
   };
 
-  const handleRefreshPlaidBudget = () => {
-    toast.success("⚡ Plaid Sync: Reconciled transactions across all accounts. $560.00 in credit card payments isolated from spending.");
-  };
-
   // Calculations
-  const livingTxns = transactions.filter((t) => t.is_spending !== false && !t.is_internal_transfer);
-  const spendTotalFromTx = livingTxns.reduce((sum, t) => sum + (parseFloat(t.amount) || 0), 0);
-  const totalSpent = spendTotalFromTx > 0 ? spendTotalFromTx : categories.reduce((s, e) => s + (parseFloat(e.spent) || 0), 0);
+  const livingTxns = thisMonthSpending(transactions);
+  const totalSpent = sumAmounts(livingTxns);
   const totalBudget = categories.reduce((s, e) => s + (parseFloat(e.budget) || 0), 0);
   const budgetRemaining = totalBudget - totalSpent;
   const budgetPct = totalBudget > 0 ? Math.round((totalSpent / totalBudget) * 100) : 0;
-  const debtMinimums = totalMin > 0 ? totalMin : 880;
+  const debtMinimums = totalMin;
   const safeDebtPayoffSurplus = Math.max(0, budgetIncome - totalSpent - debtMinimums);
 
   // Filtered Transactions
@@ -447,12 +422,6 @@ export default function SpendingBudget() {
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-white/5">
         <div>
           <div className="flex flex-wrap items-center gap-2 mb-1">
-            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 uppercase tracking-wider flex items-center gap-1">
-              <ShieldCheck className="w-3 h-3" /> Plaid Transfer Isolation Active
-            </span>
-            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-teal-500/15 text-teal-300 border border-teal-500/30 uppercase tracking-wider">
-              Live Cash Flow Engine
-            </span>
           </div>
           <h1 className="font-display text-3xl sm:text-4xl font-light tracking-tight text-white">
             Spending &amp; Budget Planner
@@ -479,14 +448,6 @@ export default function SpendingBudget() {
           >
             <Sparkles className="w-3.5 h-3.5 text-teal-400" />
             Auto-Build for Debt
-          </button>
-          <button
-            type="button"
-            onClick={handleRefreshPlaidBudget}
-            className="p-2 rounded-xl bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white border border-white/10 transition"
-            title="Sync checking & card transactions via Plaid"
-          >
-            <RefreshCw className="w-4 h-4 text-teal-400" />
           </button>
         </div>
       </div>
@@ -568,14 +529,13 @@ export default function SpendingBudget() {
             ${totalSpent.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
           </span>
           <span className="text-xs text-slate-400 block mt-1">
-            Across all connected spend accounts
+            From the transactions you have recorded
           </span>
 
           <div className="flex items-center justify-between text-[11px] text-slate-500 group-hover:text-teal-400/90 transition mt-3 pt-3 border-t border-white/5">
             <span className="flex items-center gap-1">
               <CreditCard className="w-3 h-3" /> Click card to open transactions on demand
             </span>
-            <span className="text-emerald-400 font-semibold">$560 CC transfers isolated</span>
           </div>
         </div>
 
@@ -852,7 +812,7 @@ export default function SpendingBudget() {
                 <CreditCard className="w-4 h-4 text-teal-400" />
                 All Account Transactions ({filteredTransactions.length})
               </h4>
-              <span className="text-[10px] text-emerald-400 font-semibold hidden sm:inline">• Live Plaid isolation active</span>
+              <span className="text-[10px] text-emerald-400 font-semibold hidden sm:inline">• Debt transfers excluded</span>
             </div>
             <div className="flex items-center gap-2">
               <span className="text-xs text-slate-400 mr-2">Showing {filteredTransactions.length} of {transactions.length} total</span>
@@ -936,7 +896,7 @@ export default function SpendingBudget() {
 
                         {tx.is_internal_transfer && (
                           <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 uppercase">
-                            Plaid Transfer Isolated ($0 Spend)
+                            Debt payment (not spending)
                           </span>
                         )}
                       </div>
@@ -1003,7 +963,7 @@ export default function SpendingBudget() {
 
             {(() => {
               const liveTotal = draftCategories.reduce((s, c) => s + (parseFloat(c.budget) || 0), 0);
-              const liveDebtMins = totalMin > 0 ? totalMin : 880;
+              const liveDebtMins = totalMin;
               const liveSurplus = budgetIncome - liveTotal - liveDebtMins;
               const livePct = budgetIncome > 0 ? Math.round((liveTotal / budgetIncome) * 100) : 0;
 
@@ -1271,7 +1231,7 @@ export default function SpendingBudget() {
                 </div>
                 <div>
                   <h3 className="font-display text-base font-semibold text-white">Monthly Spending Breakdown</h3>
-                  <p className="text-xs text-slate-400">Total spent across all connected spend accounts this month.</p>
+                  <p className="text-xs text-slate-400">Total spent from the transactions you record this month.</p>
                 </div>
               </div>
               <button
@@ -1355,7 +1315,7 @@ export default function SpendingBudget() {
               <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-center gap-2.5">
                 <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
                 <p className="text-[11px] text-slate-300 leading-relaxed">
-                  <strong className="text-emerald-400 font-medium">Plaid Isolation Active:</strong> Credit card and loan payments made from your checking account are automatically excluded ($0.00 spend) so they are not double-counted.
+                  Transactions you mark as <strong className="text-emerald-400 font-medium">Debt Transfer</strong> are left out of spending so they are not counted twice.
                 </p>
               </div>
             </div>
@@ -1444,10 +1404,9 @@ export default function SpendingBudget() {
                   onChange={(e) => setNewTxAccount(e.target.value)}
                   className="w-full bg-slate-950 border border-white/10 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-teal-400"
                 >
-                  <option value="Chase Total Checking (••4921)">Chase Total Checking (••4921)</option>
-                  <option value="Amex Blue Cash (••1024)">Amex Blue Cash (••1024)</option>
-                  <option value="Capital One SavorOne (••8832)">Capital One SavorOne (••8832)</option>
-                  <option value="Bank of America Checking (••3319)">Bank of America Checking (••3319)</option>
+                  <option value="Checking">Checking</option>
+                  <option value="Credit card">Credit card</option>
+                  <option value="Cash">Cash</option>
                 </select>
               </div>
 

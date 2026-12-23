@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
-export default function MonthlyPaymentInstructions({ debts = [], strategy = "avalanche", extra = 200 }) {
+export default function MonthlyPaymentInstructions({ debts = [], strategy = "avalanche", extra = 0 }) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
 

@@ -1,6 +1,6 @@
 import React from "react";
 import { Toaster } from "sonner";
-import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider, useAuth } from "./contexts/AuthContext";
 import Landing from "./pages/Landing";
 import Login from "./pages/Login";
@@ -11,8 +11,6 @@ import StrategyDetail from "./pages/StrategyDetail";
 import Simulator from "./pages/Simulator";
 import Settings from "./pages/Settings";
 import StrategyCustom from "./pages/StrategyCustom";
-import AuthCallback from "./pages/AuthCallback";
-import CreditScore from "./pages/CreditScore";
 import SpendingBudget from "./pages/SpendingBudget";
 import AppLayout from "./components/AppLayout";
 
@@ -30,10 +28,6 @@ function ProtectedRoute({ children }) {
 }
 
 function AppRouter() {
-  const location = useLocation();
-  if (location.hash?.includes("session_id=")) {
-    return <AuthCallback />;
-  }
   return (
     <Routes>
       <Route path="/" element={<Landing />} />
@@ -53,7 +47,7 @@ function AppRouter() {
         <Route path="/strategies/custom" element={<StrategyCustom />} />
         <Route path="/strategies/:strategy" element={<StrategyDetail />} />
         <Route path="/simulator" element={<Simulator />} />
-        <Route path="/credit-score" element={<CreditScore />} />
+        <Route path="/credit-score" element={<Navigate to="/dashboard" replace />} />
         <Route path="/settings" element={<Settings />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />

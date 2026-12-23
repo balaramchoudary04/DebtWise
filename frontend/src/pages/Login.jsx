@@ -1,7 +1,6 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect } from "react";
 import { useNavigate, Link, useSearchParams } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
-import { formatApiErrorDetail } from "../lib/api";
 import { toast } from "sonner";
 import { TrendingDown, Mail, Lock, User, ArrowRight } from "lucide-react";
 
@@ -13,34 +12,18 @@ export default function Login() {
   const [name, setName] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
-  const { login, register, user, exchangeSession } = useAuth();
+  const { login, register, loginWithGoogle, user } = useAuth();
   const navigate = useNavigate();
 
-  const redirectUrl = window.location.origin + "/login";
-  const exchangedCodeRef = useRef(null);
-
   useEffect(() => {
-    const code = params.get("code");
-    if (code) {
-      if (exchangedCodeRef.current === code) return;
-      exchangedCodeRef.current = code;
-      setSubmitting(true);
-      exchangeSession(code, redirectUrl)
-        .then(() => {
-          toast.success("Welcome back!");
-          navigate("/dashboard", { replace: true });
-        })
-        .catch((err) => {
-          setError(formatApiErrorDetail(err.response?.data?.detail) || "Google sign-in failed.");
-          toast.error("Google sign-in failed. Please try again.");
-        })
-        .finally(() => {
-          setSubmitting(false);
-        });
-      return;
-    }
     if (user) navigate("/dashboard", { replace: true });
-  }, [user, navigate, params, redirectUrl, exchangeSession]);
+  }, [user, navigate]);
+
+  // Supabase reports a failed Google sign-in in the redirect URL
+  useEffect(() => {
+    const failure = params.get("error_description");
+    if (failure) setError(failure);
+  }, [params]);
 
   const onSubmit = async (e) => {
     e.preventDefault();
@@ -48,7 +31,11 @@ export default function Login() {
     setSubmitting(true);
     try {
       if (mode === "signup") {
-        await register(email, password, name);
+        if (!(await register(email, password, name))) {
+          toast.success("Check your email to confirm your account, then sign in.");
+          setMode("signin");
+          return;
+        }
         toast.success("Welcome to DebtWise!");
       } else {
         await login(email, password);
@@ -56,21 +43,13 @@ export default function Login() {
       }
       navigate("/dashboard");
     } catch (e) {
-      setError(formatApiErrorDetail(e.response?.data?.detail) || e.message);
+      setError(e.message || "Something went wrong. Please try again.");
     } finally {
       setSubmitting(false);
     }
   };
 
-  const onGoogleSignin = () => {
-    const clientId = process.env.REACT_APP_GOOGLE_CLIENT_ID;
-    if (!clientId) {
-      toast.error("Google OAuth Client ID is not configured on the frontend. Add REACT_APP_GOOGLE_CLIENT_ID to your frontend environment.");
-      return;
-    }
-    const target = `https://accounts.google.com/o/oauth2/v2/auth?client_id=${clientId}&redirect_uri=${encodeURIComponent(redirectUrl)}&response_type=code&scope=openid%20email%20profile`;
-    window.location.href = target;
-  };
+  const onGoogleSignin = () => loginWithGoogle().catch((e) => setError(e.message));
 
   return (
     <div className="min-h-screen flex items-center justify-center px-6 py-12 relative">

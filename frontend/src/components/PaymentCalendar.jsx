@@ -25,7 +25,7 @@ export default function PaymentCalendar({
   debts = [],
   onRefreshDebts,
   strategy = "avalanche",
-  extra = 200,
+  extra = 0,
 }) {
   const [currentDate, setCurrentDate] = useState(new Date());
   const [viewMode, setViewMode] = useState("agenda"); // default: "agenda" (list view) | "grid" (calendar view)
@@ -216,7 +216,7 @@ export default function PaymentCalendar({
   const allPaid = totalCount > 0 && paidCount === totalCount;
   const progressPct = totalDue > 0 ? Math.min(100, Math.round((totalPaid / totalDue) * 100)) : 0;
 
-  const extraPayment = extra || 200;
+  const extraPayment = extra || 0;
   const priorityTarget =
     calendarData?.events?.find((e) => e.is_priority) ||
     (calendarData?.events || []).slice().sort((a, b) => (b.apr || 0) - (a.apr || 0))[0];
@@ -251,7 +251,7 @@ export default function PaymentCalendar({
             Pending Payments &amp; Payday Blueprint
           </h3>
           <p className="text-xs text-slate-400 mt-1">
-            Track live due dates, exact recommended payday allocations, and Plaid bank reconciliation in one view.
+            Track due dates and recommended payday allocations in one view.
           </p>
         </div>
 
@@ -372,7 +372,7 @@ export default function PaymentCalendar({
             <Bell className="w-3.5 h-3.5" />
           </div>
           <span>
-            <strong className="text-white">Due Date Alerts Active:</strong> Automated email & SMS reminders sent 3 days before and on due date.
+            <strong className="text-white">Due date reminders:</strong> sent 3 days before and on the due date when email or SMS delivery is set up.
           </span>
         </div>
         <button
@@ -687,7 +687,7 @@ export default function PaymentCalendar({
       <div className="mt-4 pt-4 border-t border-white/5 flex flex-col sm:flex-row sm:items-center justify-between text-xs text-slate-400 gap-2">
         <div className="flex items-center gap-2">
           <Link2 className="w-3.5 h-3.5 text-blue-400" />
-          <span>Accounts synced via Plaid update due dates automatically every billing cycle.</span>
+          <span>Debts appear here once they have a due date.</span>
         </div>
         <span className="text-[11px] text-slate-400">Click any payment pill to view details or adjust dates.</span>
       </div>

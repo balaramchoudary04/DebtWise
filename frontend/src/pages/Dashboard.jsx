@@ -60,6 +60,7 @@ import {
   Search,
 } from "lucide-react";
 import { toast } from "sonner";
+import { thisMonthSpending, sumAmounts, withSpent } from "../lib/budget";
 import { useAuth } from "../contexts/AuthContext";
 import PaymentCalendar from "../components/PaymentCalendar";
 import MonthlyPaymentInstructions from "../components/MonthlyPaymentInstructions";
@@ -67,7 +68,6 @@ import DebtProgressHistory from "../components/DebtProgressHistory";
 
 const DEFAULT_WIDGETS = [
   { id: "metrics", title: "Overview Metrics", desc: "Total debt, monthly minimums, average APR, and debt-free target" },
-  { id: "plaid_reconciliation", title: "Automated Payment Reconciliation & Protection Alerts", desc: "Real-time Plaid payment matching from checking accounts and credit score protection alerts" },
   { id: "spend_budget_planner", title: "Spend Calculator & Budget Planner", desc: "Live living expense tracking, 50/30/20 cash flow breakdown, and surplus-to-debt accelerator" },
   { id: "breakdown_timeline", title: "Overall Progress Glance (Debt, Spending & Budget)", desc: "Clear real-time progress tracking across Debt Payment, Living Spending, and Budget Limits" },
   { id: "calendar", title: "Pending Payments & Payday Blueprint", desc: "Consolidated monthly due dates, strategy extra allocation, and interactive calendar switcher" },
@@ -92,92 +92,11 @@ export default function Dashboard() {
   const [draggedModalIndex, setDraggedModalIndex] = useState(null);
   const [dragOverModalIndex, setDragOverModalIndex] = useState(null);
 
-  // Plaid Automated Payment Reconciliation & Protection Alerts State
-  const [alerts, setAlerts] = useState([
-    {
-      id: "alt-1",
-      type: "reconciled",
-      severity: "success",
-      title: "Plaid Payment Reconciled",
-      sourceAccount: "Chase Premier Checking (••9124)",
-      destAccount: "Chase Sapphire Reserve (••4102)",
-      amount: 190.0,
-      date: "Oct 15, 2026",
-      desc: "Auto-matched withdrawal against minimum payment due. Debt balance reduced to $6,200.",
-      impact: "100% Debt Payoff ($0 Discretionary Spending)",
-      badge: "VERIFIED PLAID TRANSFER",
-    },
-    {
-      id: "alt-2",
-      type: "reconciled",
-      severity: "success",
-      title: "AutoPay Debit Reconciled",
-      sourceAccount: "Chase Premier Checking (••9124)",
-      destAccount: "Amex Everyday Card (••8819)",
-      amount: 120.0,
-      date: "Oct 12, 2026",
-      desc: "Payment matched from checking account. Marked as Paid in your Interactive Calendar.",
-      impact: "Debt balance decreased by $120.00",
-      badge: "CONFIRMED PAID",
-    },
-    {
-      id: "alt-3",
-      type: "protection",
-      severity: "warning",
-      title: "High Utilization Risk: Chase Sapphire",
-      sourceAccount: "Chase Sapphire Reserve",
-      destAccount: null,
-      amount: 6200.0,
-      date: "Statement Closes Nov 2",
-      desc: "Card is at 62% limit utilization ($6,200 of $10,000). Paying down $1,200 before your statement closes on Nov 2 will prevent an estimated 12–18 point FICO drop.",
-      impact: "FICO Score At Risk: -15 pts",
-      badge: "CREDIT PROTECTION",
-    },
-    {
-      id: "alt-4",
-      type: "shield",
-      severity: "info",
-      title: "Due Date Safe Shield: Toyota Auto",
-      sourceAccount: "Chase Premier Checking ($3,450 balance)",
-      destAccount: "Toyota Auto Financing",
-      amount: 300.0,
-      date: "Due Nov 5, 2026",
-      desc: "Upcoming monthly auto loan payment is fully covered by checking surplus. Zero overdraft risk.",
-      impact: "Safe Auto-Debit Protected",
-      badge: "OVERDRAFT SHIELD",
-    },
-  ]);
-  const [alertFilter, setAlertFilter] = useState("all");
-  const [showAlertDrawer, setShowAlertDrawer] = useState(false);
-
-  const simulateNewPlaidPayment = () => {
-    const newAlert = {
-      id: `alt-${Date.now()}`,
-      type: "reconciled",
-      severity: "success",
-      title: "Real-Time Payment Reconciled via Plaid",
-      sourceAccount: "Chase Premier Checking (••9124)",
-      destAccount: "Chase Sapphire Reserve (••4102)",
-      amount: 250.0,
-      date: "Just now",
-      desc: "Real-time webhook detected $250.00 payment. Debt balance decreased from $6,200 to $5,950.",
-      impact: "Zero misclassification ($0 counted as spending)",
-      badge: "LIVE PLAID MATCH",
-    };
-    setAlerts((prev) => [newAlert, ...prev]);
-    toast.success("⚡ Plaid webhook detected $250.00 payment from Checking! Accurately logged as debt payoff.");
-  };
-
-  const dismissAlert = (id) => {
-    setAlerts((prev) => prev.filter((a) => a.id !== id));
-    toast.info("Alert dismissed.");
-  };
-
   // Monthly Spending Tracker & Budget Planner State
-  const [budgetIncome, setBudgetIncome] = useState(5200);
+  const [budgetIncome, setBudgetIncome] = useState(0);
   const [budgetPayFrequency, setBudgetPayFrequency] = useState("monthly");
   const [isEditingIncome, setIsEditingIncome] = useState(false);
-  const [tempIncomeInput, setTempIncomeInput] = useState("5200");
+  const [tempIncomeInput, setTempIncomeInput] = useState("");
   const [budgetMode, setBudgetMode] = useState("custom"); // "custom" | "auto_debt"
   const [autoIntensity, setAutoIntensity] = useState("balanced"); // "aggressive" | "balanced" | "relaxed"
   const [showAutoBuildModal, setShowAutoBuildModal] = useState(false);
@@ -186,151 +105,19 @@ export default function Dashboard() {
   const [tempCategoryBudget, setTempCategoryBudget] = useState("");
   const [showAddCategoryModal, setShowAddCategoryModal] = useState(false);
   const [newCatName, setNewCatName] = useState("");
-  const [newCatSpent, setNewCatSpent] = useState("");
   const [newCatBudget, setNewCatBudget] = useState("");
 
   // Top 3 Summary Cards Reactive Modals State
   const [showEditBudgetModal, setShowEditBudgetModal] = useState(false);
   const [draftCategories, setDraftCategories] = useState([]);
   const [showIncomeModal, setShowIncomeModal] = useState(false);
-  const [tempIncomeVal, setTempIncomeVal] = useState("5200");
+  const [tempIncomeVal, setTempIncomeVal] = useState("");
   const [tempPayFreq, setTempPayFreq] = useState("monthly");
   const [showSpentBreakdownModal, setShowSpentBreakdownModal] = useState(false);
 
   // Spend Accounts Transactions State
-  const [transactions, setTransactions] = useState([
-    {
-      transaction_id: "tx-101",
-      name: "Whole Foods Market",
-      account_name: "Chase Total Checking (••4921)",
-      amount: 142.50,
-      date: "2026-10-25",
-      category: "Food & Dining",
-      is_spending: true,
-      is_internal_transfer: false,
-    },
-    {
-      transaction_id: "tx-102",
-      name: "Con Edison Electric & Gas",
-      account_name: "Chase Total Checking (••4921)",
-      amount: 185.00,
-      date: "2026-10-24",
-      category: "Utilities",
-      is_spending: true,
-      is_internal_transfer: false,
-    },
-    {
-      transaction_id: "tx-103",
-      name: "Chipotle Mexican Grill",
-      account_name: "Amex Blue Cash (••1024)",
-      amount: 24.80,
-      date: "2026-10-24",
-      category: "Food & Dining",
-      is_spending: true,
-      is_internal_transfer: false,
-    },
-    {
-      transaction_id: "tx-104",
-      name: "Target Supercenter",
-      account_name: "Capital One SavorOne (••8832)",
-      amount: 118.40,
-      date: "2026-10-23",
-      category: "Shopping",
-      is_spending: true,
-      is_internal_transfer: false,
-    },
-    {
-      transaction_id: "tx-105",
-      name: "Shell Oil Gas Station",
-      account_name: "Chase Total Checking (••4921)",
-      amount: 52.00,
-      date: "2026-10-22",
-      category: "Transportation",
-      is_spending: true,
-      is_internal_transfer: false,
-    },
-    {
-      transaction_id: "tx-106",
-      name: "Netflix & Spotify Subscription",
-      account_name: "Amex Blue Cash (••1024)",
-      amount: 32.98,
-      date: "2026-10-21",
-      category: "Entertainment",
-      is_spending: true,
-      is_internal_transfer: false,
-    },
-    {
-      transaction_id: "tx-107",
-      name: "Trader Joe's",
-      account_name: "Chase Total Checking (••4921)",
-      amount: 86.30,
-      date: "2026-10-20",
-      category: "Food & Dining",
-      is_spending: true,
-      is_internal_transfer: false,
-    },
-    {
-      transaction_id: "tx-108",
-      name: "CVS Pharmacy & Care",
-      account_name: "Bank of America Checking (••3319)",
-      amount: 45.20,
-      date: "2026-10-19",
-      category: "Healthcare",
-      is_spending: true,
-      is_internal_transfer: false,
-    },
-    {
-      transaction_id: "tx-109",
-      name: "AMC Theatres Movies & Snacks",
-      account_name: "Capital One SavorOne (••8832)",
-      amount: 38.50,
-      date: "2026-10-18",
-      category: "Entertainment",
-      is_spending: true,
-      is_internal_transfer: false,
-    },
-    {
-      transaction_id: "tx-110",
-      name: "Amazon Marketplace",
-      account_name: "Amex Blue Cash (••1024)",
-      amount: 74.90,
-      date: "2026-10-17",
-      category: "Shopping",
-      is_spending: true,
-      is_internal_transfer: false,
-    },
-    {
-      transaction_id: "tx-111",
-      name: "Verizon Wireless & Fios",
-      account_name: "Chase Total Checking (••4921)",
-      amount: 125.00,
-      date: "2026-10-16",
-      category: "Utilities",
-      is_spending: true,
-      is_internal_transfer: false,
-    },
-    {
-      transaction_id: "tx-112",
-      name: "Uber Transit & Rides",
-      account_name: "Amex Blue Cash (••1024)",
-      amount: 34.50,
-      date: "2026-10-15",
-      category: "Transportation",
-      is_spending: true,
-      is_internal_transfer: false,
-    },
-    {
-      transaction_id: "tx-113",
-      name: "Chase Sapphire Credit Card AutoPay",
-      account_name: "Chase Total Checking (••4921)",
-      amount: 240.00,
-      date: "2026-10-14",
-      category: "Debt Transfer (Excluded)",
-      is_spending: false,
-      is_internal_transfer: true,
-      matched_debt_name: "Chase Sapphire Preferred",
-    },
-  ]);
+  const [transactions, setTransactions] = useState([]);
+  const [paidDown, setPaidDown] = useState(0);
   const [txSearch, setTxSearch] = useState("");
   const [txAccountFilter, setTxAccountFilter] = useState("all");
   const [txCategoryFilter, setTxCategoryFilter] = useState("all");
@@ -338,21 +125,12 @@ export default function Dashboard() {
   const [showAddTxModal, setShowAddTxModal] = useState(false);
   const [newTxName, setNewTxName] = useState("");
   const [newTxAmount, setNewTxAmount] = useState("");
-  const [newTxAccount, setNewTxAccount] = useState("Chase Total Checking (••4921)");
+  const [newTxAccount, setNewTxAccount] = useState("Checking");
   const [newTxCategory, setNewTxCategory] = useState("Food & Dining");
   const [newTxDate, setNewTxDate] = useState(new Date().toISOString().split("T")[0]);
 
-  const [categories, setCategories] = useState([
-    { id: "housing", name: "Housing & Rent", spent: 1650, budget: 1650, icon: "Home" },
-    { id: "groceries", name: "Groceries", spent: 520, budget: 550, icon: "ShoppingBag" },
-    { id: "utilities", name: "Utilities & Bills", spent: 240, budget: 250, icon: "Zap" },
-    { id: "transportation", name: "Transportation & Gas", spent: 380, budget: 400, icon: "Car" },
-    { id: "healthcare", name: "Healthcare & Meds", spent: 160, budget: 180, icon: "HeartPulse" },
-    { id: "dining", name: "Dining Out", spent: 310, budget: 350, icon: "Utensils" },
-    { id: "shopping", name: "Shopping", spent: 220, budget: 250, icon: "ShoppingBag" },
-    { id: "entertainment", name: "Entertainment & Fun", spent: 140, budget: 150, icon: "Film" },
-    { id: "subscriptions", name: "Subscriptions", spent: 70, budget: 70, icon: "Sparkles" },
-  ]);
+  const [savedCategories, setCategories] = useState([]);
+  const categories = withSpent(savedCategories, transactions);
 
   const handleUpdateTxCategory = (txId, newCategory) => {
     api.put(`/transactions/${txId}/category`, { category: newCategory }).catch(() => {});
@@ -495,7 +273,8 @@ export default function Dashboard() {
     setDraftCategories((prev) =>
       prev.map((c) => {
         const spent = parseFloat(c.spent) || 0;
-        const rounded = Math.round(Math.max(40, spent * 1.10) / 10) * 10;
+        if (!spent) return c;
+        const rounded = Math.round((spent * 1.10) / 10) * 10;
         return { ...c, budget: rounded, auto_recommended: false };
       })
     );
@@ -508,7 +287,8 @@ export default function Dashboard() {
       prev.map((cat) => {
         const flexible = ["dining", "shopping", "entertainment", "subscriptions", "groceries", "transportation"].includes(cat.id);
         if (flexible) {
-          const spent = parseFloat(cat.spent) || 100;
+          const spent = parseFloat(cat.spent) || 0;
+          if (!spent) return cat;
           const cut = Math.round(spent * 0.4 * trimRatio);
           return { ...cat, budget: Math.max(40, Math.round(spent - cut)), auto_recommended: true };
         }
@@ -604,25 +384,8 @@ export default function Dashboard() {
         setAutoBuildResult(res.data);
         setShowAutoBuildModal(true);
       }
-    } catch {
-      const targetSurplus = intensity === "aggressive" ? 860 : intensity === "relaxed" ? 350 : 630;
-      const trimRatio = intensity === "aggressive" ? 0.45 : intensity === "relaxed" ? 0.15 : 0.30;
-      const updated = categories.map((cat) => {
-        const flexible = ["dining", "shopping", "entertainment", "subscriptions", "groceries", "transportation"].includes(cat.id);
-        if (flexible) {
-          const cut = Math.round(cat.spent * 0.4 * trimRatio);
-          return { ...cat, budget: Math.max(40, cat.spent - cut), auto_recommended: true };
-        }
-        return { ...cat, budget: cat.spent, auto_recommended: true };
-      });
-      setAutoBuildResult({
-        categories: updated,
-        target_surplus: targetSurplus,
-        intensity: intensity,
-        projected_months_saved: intensity === "aggressive" ? 14 : intensity === "relaxed" ? 5 : 9,
-        projected_interest_saved: intensity === "aggressive" ? 2450 : intensity === "relaxed" ? 950 : 1680,
-      });
-      setShowAutoBuildModal(true);
+    } catch (err) {
+      toast.error(err.response?.data?.detail || "Could not build a budget right now.");
     }
   };
 
@@ -647,19 +410,16 @@ export default function Dashboard() {
       toast.error("Please enter a category name.");
       return;
     }
-    const spentVal = parseFloat(newCatSpent) || 0;
-    const budgetVal = parseFloat(newCatBudget) || (spentVal > 0 ? spentVal : 100);
+    const budgetVal = parseFloat(newCatBudget) || 0;
     const newItem = {
       id: `custom-${Date.now()}`,
       name: newCatName.trim(),
-      spent: spentVal,
       budget: budgetVal,
       icon: "DollarSign",
     };
     const updated = [...categories, newItem];
     setCategories(updated);
     setNewCatName("");
-    setNewCatSpent("");
     setNewCatBudget("");
     setShowAddCategoryModal(false);
     saveBudgetSettings({
@@ -672,17 +432,6 @@ export default function Dashboard() {
     toast.success(`Added "${newItem.name}" to spending tracker!`);
   };
 
-  const handleRefreshPlaidBudget = () => {
-    toast.promise(
-      new Promise((resolve) => setTimeout(resolve, 800)),
-      {
-        loading: "Syncing checking transactions & liabilities via Plaid...",
-        success: "⚡ Synchronized! $880.00/mo in credit card & loan payments isolated from spending.",
-        error: "Sync failed",
-      }
-    );
-  };
-
   const [widgets, setWidgets] = useState(() => {
     try {
       const saved = localStorage.getItem("debtwise_dashboard_layout");
@@ -691,7 +440,8 @@ export default function Dashboard() {
         if (Array.isArray(parsed) && parsed.length > 0) {
           const ids = new Set(parsed.map((p) => p.id));
           const missing = DEFAULT_WIDGETS.filter((dw) => !ids.has(dw.id)).map((dw) => ({ id: dw.id, visible: true }));
-          return [...parsed, ...missing];
+          const known = new Set(DEFAULT_WIDGETS.map((w) => w.id));
+          return [...parsed.filter((p) => known.has(p.id)), ...missing];
         }
       }
     } catch {}
@@ -706,7 +456,8 @@ export default function Dashboard() {
         if (res.data?.layout && Array.isArray(res.data.layout) && res.data.layout.length > 0) {
           const ids = new Set(res.data.layout.map((p) => p.id));
           const missing = DEFAULT_WIDGETS.filter((dw) => !ids.has(dw.id)).map((dw) => ({ id: dw.id, visible: true }));
-          const full = [...res.data.layout, ...missing];
+          const known = new Set(DEFAULT_WIDGETS.map((w) => w.id));
+          const full = [...res.data.layout.filter((p) => known.has(p.id)), ...missing];
           setWidgets(full);
           localStorage.setItem("debtwise_dashboard_layout", JSON.stringify(full));
         }
@@ -750,13 +501,15 @@ export default function Dashboard() {
       api.get("/reminders/upcoming"),
       api.get("/user/budget-planner").catch(() => ({ data: null })),
       api.get("/transactions").catch(() => ({ data: [] })),
+      api.get("/debts/history").catch(() => ({ data: null })),
     ])
-      .then(([d, c, bc, r, bp, tx]) => {
+      .then(([d, c, bc, r, bp, tx, hist]) => {
+        setPaidDown(hist?.data?.total_paid_down || 0);
         setDebts(d.data);
         setCompare(c.data);
         setBoostedCompare(bc.data);
         setReminders(r.data);
-        if (tx?.data && Array.isArray(tx.data) && tx.data.length > 0) {
+        if (Array.isArray(tx?.data)) {
           setTransactions(tx.data);
         }
         if (bp?.data) {
@@ -973,109 +726,11 @@ export default function Dashboard() {
           </div>
         );
 
-      case "plaid_reconciliation":
-        return (
-          <div className="glass rounded-2xl p-6 mb-10 border border-blue-500/20" data-testid="card-plaid-reconciliation">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
-              <div>
-                <div className="flex items-center gap-2 text-blue-400 text-xs font-semibold uppercase tracking-wider mb-1">
-                  <Zap className="w-4 h-4" />
-                  Automated Bank Payment Reconciliation
-                </div>
-                <h3 className="font-display text-xl font-medium text-white">
-                  Plaid Transfer Matcher &amp; Credit Protection
-                </h3>
-                <p className="text-xs text-slate-400 mt-1">
-                  Automatically pairs checking account debits with credit card payments so debt payoffs are credited immediately—never misclassified as spending.
-                </p>
-              </div>
-
-              <button
-                type="button"
-                onClick={simulateNewPlaidPayment}
-                className="self-start sm:self-auto px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold shadow-md shadow-blue-500/25 flex items-center gap-1.5 transition"
-              >
-                <Zap className="w-3.5 h-3.5" />
-                Simulate Payment Match
-              </button>
-            </div>
-
-            {/* 4 Stat KPI Strip */}
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
-              <div className="p-3.5 rounded-xl bg-slate-900/60 border border-white/5">
-                <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider block">Reconciled This Month</span>
-                <span className="font-display text-xl font-bold text-emerald-400 mt-0.5 block font-mono">$310.00</span>
-                <span className="text-[10px] text-slate-500">2 Verified Debits</span>
-              </div>
-              <div className="p-3.5 rounded-xl bg-slate-900/60 border border-white/5">
-                <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider block">Spending Misclassification Shield</span>
-                <span className="font-display text-xl font-bold text-blue-400 mt-0.5 block font-mono">$310.00 Saved</span>
-                <span className="text-[10px] text-emerald-400/80">$0 counted as spending</span>
-              </div>
-              <div className="p-3.5 rounded-xl bg-slate-900/60 border border-white/5">
-                <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider block">Credit Shield Protection</span>
-                <span className="font-display text-xl font-bold text-amber-400 mt-0.5 block">1 High Util Alert</span>
-                <span className="text-[10px] text-slate-500">Statement in 9 Days</span>
-              </div>
-              <div className="p-3.5 rounded-xl bg-slate-900/60 border border-white/5">
-                <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider block">Linked Funding Account</span>
-                <span className="font-display text-sm font-semibold text-white mt-1 block truncate">Chase Checking (••9124)</span>
-                <span className="text-[10px] text-emerald-400 flex items-center gap-1 mt-0.5">
-                  <CheckCircle2 className="w-3 h-3" /> Healthy Balance ($3,450)
-                </span>
-              </div>
-            </div>
-
-            {/* Feed of Reconciled Transactions */}
-            <div className="space-y-3">
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-400 block mb-2">
-                Recent Plaid Reconciliation Log
-              </span>
-              {alerts.map((alert) => (
-                <div
-                  key={alert.id}
-                  className={`p-3.5 rounded-xl border flex items-center justify-between gap-3 text-xs ${
-                    alert.type === "reconciled"
-                      ? "bg-slate-900/50 border-emerald-500/20"
-                      : "bg-slate-900/50 border-amber-500/20"
-                  }`}
-                >
-                  <div className="flex items-center gap-3">
-                    <div
-                      className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
-                        alert.type === "reconciled" ? "bg-emerald-500/20 text-emerald-400" : "bg-amber-500/20 text-amber-400"
-                      }`}
-                    >
-                      {alert.type === "reconciled" ? <Zap className="w-3.5 h-3.5" /> : <AlertCircle className="w-3.5 h-3.5" />}
-                    </div>
-                    <div>
-                      <div className="font-medium text-white flex items-center gap-2">
-                        {alert.title}
-                        <span className="text-[9px] uppercase px-1.5 py-0.5 rounded bg-white/5 border border-white/10 text-slate-300">
-                          {alert.badge}
-                        </span>
-                      </div>
-                      <div className="text-slate-400 text-[11px] mt-0.5">
-                        {alert.desc}
-                      </div>
-                    </div>
-                  </div>
-                  <div className="text-right shrink-0">
-                    <span className="text-emerald-400 font-mono font-semibold block">{alert.impact}</span>
-                    <span className="text-[10px] text-slate-500">{alert.date}</span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        );
-
       case "spend_budget_planner": {
-        const livingTxns = transactions.filter((t) => t.is_spending !== false && !t.is_internal_transfer);
-        const spendTotalFromTx = livingTxns.reduce((sum, t) => sum + (parseFloat(t.amount) || 0), 0);
-        const totalSpent = spendTotalFromTx > 0 ? spendTotalFromTx : categories.reduce((s, e) => s + (parseFloat(e.spent) || 0), 0);
+        const livingTxns = thisMonthSpending(transactions);
+        const totalSpent = sumAmounts(livingTxns);
         const totalBudget = categories.reduce((s, e) => s + (parseFloat(e.budget) || 0), 0);
-        const totalDebtPayoffs = totalMin > 0 ? totalMin : 880;
+        const totalDebtPayoffs = totalMin;
         const totalOutflows = totalSpent + totalDebtPayoffs;
         const safeSurplus = Math.max(0, budgetIncome - totalOutflows);
         const budgetRemaining = totalBudget - totalSpent;
@@ -1143,12 +798,9 @@ export default function Dashboard() {
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
                     <h3 className="font-display text-lg font-semibold text-white">Monthly Spending Tracker &amp; Budget</h3>
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 uppercase tracking-wider flex items-center gap-1">
-                      <ShieldCheck className="w-3 h-3" /> Plaid Transfer Isolation Active
-                    </span>
                   </div>
                   <p className="text-xs text-slate-400 mt-0.5">
-                    Track your income, actual monthly spending, and budget limits across all connected spend accounts.
+                    Track your income, actual monthly spending, and budget limits from the transactions you record.
                   </p>
                 </div>
               </div>
@@ -1171,14 +823,6 @@ export default function Dashboard() {
                 >
                   <Sparkles className="w-3.5 h-3.5 text-teal-400" />
                   Auto-Build for Debt
-                </button>
-                <button
-                  type="button"
-                  onClick={handleRefreshPlaidBudget}
-                  className="p-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white border border-white/10 transition"
-                  title="Sync checking & card transactions via Plaid"
-                >
-                  <RefreshCw className="w-3.5 h-3.5 text-teal-400" />
                 </button>
               </div>
             </div>
@@ -1261,14 +905,13 @@ export default function Dashboard() {
                   ${totalSpent.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </span>
                 <span className="text-[11px] text-slate-400 block mt-0.5">
-                  Across all connected spend accounts
+                  From the transactions you have recorded
                 </span>
 
                 <div className="flex items-center justify-between text-[10px] text-slate-500 group-hover:text-teal-400/90 transition mt-2 pt-2 border-t border-white/5">
                   <span className="flex items-center gap-1">
                     <CreditCard className="w-2.5 h-2.5" /> Click card to open transactions on demand
                   </span>
-                  <span className="text-emerald-400 font-semibold">$560 CC transfers isolated</span>
                 </div>
               </div>
 
@@ -1501,7 +1144,7 @@ export default function Dashboard() {
 
                               {tx.is_internal_transfer && (
                                 <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 uppercase">
-                                  Plaid Transfer Isolated ($0 Spend)
+                                  Debt payment (not spending)
                                 </span>
                               )}
                             </div>
@@ -1664,23 +1307,6 @@ export default function Dashboard() {
               </div>
             )}
 
-            {/* Plaid Reconciled Debt Payoffs Strip */}
-            <div className="p-3 rounded-xl bg-slate-900/40 border border-white/5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-              <div className="flex items-center gap-2">
-                <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
-                <div>
-                  <span className="text-white font-medium">Connected Debt Payments (Auto-Reconciled):</span>
-                  <span className="text-slate-400 ml-1">
-                    Chase Sapphire ($240), Citi ($160), Auto Loan ($310), Student Loan ($170) ={" "}
-                    <strong className="text-emerald-400 font-mono">${totalDebtPayoffs.toFixed(2)}/mo</strong>
-                  </span>
-                </div>
-              </div>
-              <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 shrink-0 self-start sm:self-auto">
-                100% Excluded from spending (Zero double-counting)
-              </span>
-            </div>
-
             {/* Modal: Edit Monthly Budget (Reactive) */}
             {showEditBudgetModal && (
               <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fadeIn">
@@ -1708,7 +1334,7 @@ export default function Dashboard() {
                   {/* Live Reactive KPI Bar Inside Modal */}
                   {(() => {
                     const liveTotal = draftCategories.reduce((s, c) => s + (parseFloat(c.budget) || 0), 0);
-                    const liveDebtMins = totalMin > 0 ? totalMin : 880;
+                    const liveDebtMins = totalMin;
                     const liveSurplus = budgetIncome - liveTotal - liveDebtMins;
                     const livePct = budgetIncome > 0 ? Math.round((liveTotal / budgetIncome) * 100) : 0;
 
@@ -1977,7 +1603,7 @@ export default function Dashboard() {
                       </div>
                       <div>
                         <h3 className="font-display text-base font-semibold text-white">Monthly Spending Breakdown</h3>
-                        <p className="text-xs text-slate-400">Total spent across all connected spend accounts this month.</p>
+                        <p className="text-xs text-slate-400">Total spent from the transactions you record this month.</p>
                       </div>
                     </div>
                     <button
@@ -2060,13 +1686,6 @@ export default function Dashboard() {
                       </div>
                     </div>
 
-                    {/* Plaid Isolation Notice */}
-                    <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-center gap-2.5">
-                      <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
-                      <p className="text-[11px] text-slate-300 leading-relaxed">
-                        <strong className="text-emerald-400 font-medium">Plaid Isolation Active:</strong> Credit card and loan payments made from your checking account are automatically excluded ($0.00 spend) so they are not counted twice.
-                      </p>
-                    </div>
                   </div>
 
                   <div className="flex items-center justify-between gap-2 pt-3 border-t border-white/10 mt-3 shrink-0">
@@ -2151,10 +1770,9 @@ export default function Dashboard() {
                         onChange={(e) => setNewTxAccount(e.target.value)}
                         className="w-full bg-slate-950 border border-white/10 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-teal-400"
                       >
-                        <option value="Chase Total Checking (••4921)">Chase Total Checking (••4921)</option>
-                        <option value="Amex Blue Cash (••1024)">Amex Blue Cash (••1024)</option>
-                        <option value="Capital One SavorOne (••8832)">Capital One SavorOne (••8832)</option>
-                        <option value="Bank of America Checking (••3319)">Bank of America Checking (••3319)</option>
+                        <option value="Checking">Checking</option>
+                        <option value="Credit card">Credit card</option>
+                        <option value="Cash">Cash</option>
                       </select>
                     </div>
 
@@ -2357,312 +1975,65 @@ export default function Dashboard() {
         return null;
 
       case "breakdown_timeline": {
-        const livingTxns = transactions.filter((t) => t.is_spending !== false && !t.is_internal_transfer);
-        const spendTotalFromTx = livingTxns.reduce((sum, t) => sum + (parseFloat(t.amount) || 0), 0);
-        const totalSpent = spendTotalFromTx > 0 ? spendTotalFromTx : categories.reduce((s, e) => s + (parseFloat(e.spent) || 0), 0);
-        const totalBudget = categories.reduce((s, e) => s + (parseFloat(e.budget) || 0), 0) || 3890;
-        const totalDebtPayoffs = totalMin > 0 ? totalMin + 200 : 1080;
-        const income = budgetIncome || 5200;
-        const netBuffer = income - (totalSpent + totalDebtPayoffs);
-        const spendRatio = income > 0 ? (totalSpent / income) * 100 : 0;
-        const debtPaidEstimate = 6750;
-        const origDebt = totalDebt + debtPaidEstimate;
-        const debtPaidPct = origDebt > 0 ? (debtPaidEstimate / origDebt) * 100 : 17.2;
-        const budgetPct = totalBudget > 0 ? (totalSpent / totalBudget) * 100 : 0;
-        const budgetCushion = totalBudget - totalSpent;
+        const totalSpent = sumAmounts(thisMonthSpending(transactions));
+        const totalBudget = categories.reduce((s, c) => s + (parseFloat(c.budget) || 0), 0);
+        const startingDebt = totalDebt + paidDown;
+        const overBudget = categories.filter((c) => c.budget > 0 && c.spent > c.budget);
+        const cards = [
+          {
+            id: "debt",
+            title: "Debt Payment Progress",
+            value: fmtMoney(totalDebt),
+            pct: startingDebt > 0 ? (paidDown / startingDebt) * 100 : 0,
+            note: paidDown > 0 ? `${fmtMoney(paidDown)} paid off so far` : "Mark payments as paid to track progress",
+            detail: avalanche?.months ? `Debt-free in about ${avalanche.months} months` : `Minimums ${fmtMoney(totalMin)}/mo`,
+            action: "Open Debt Planner",
+            to: "/debts",
+          },
+          {
+            id: "spending",
+            title: "Spending This Month",
+            value: fmtMoney(totalSpent),
+            pct: budgetIncome > 0 ? (totalSpent / budgetIncome) * 100 : 0,
+            note: budgetIncome > 0 ? `of ${fmtMoney(budgetIncome)} income` : "Add your income to compare",
+            detail: totalSpent > 0 ? `${fmtMoney(totalSpent / new Date().getDate())} a day on average` : "No transactions this month",
+            action: "View Spending & Transactions",
+            to: "/spending?tab=transactions",
+          },
+          {
+            id: "budget",
+            title: "Budget Tracking",
+            value: fmtMoney(totalBudget),
+            pct: totalBudget > 0 ? (totalSpent / totalBudget) * 100 : 0,
+            note: totalBudget > 0 ? `${fmtMoney(totalBudget - totalSpent)} remaining` : "No budget limits set yet",
+            detail: overBudget.length ? `Over limit: ${overBudget.map((c) => c.name).join(", ")}` : "No categories over limit",
+            action: "Adjust Monthly Budget",
+            to: "/spending?action=edit-budget",
+          },
+        ];
 
         return (
           <div className="glass rounded-2xl p-6 sm:p-7 mb-10 animate-fade-up" data-testid="card-overall-progress">
-            {/* Widget Header */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-white/5">
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="w-2.5 h-2.5 rounded-full bg-blue-500 shadow-[0_0_10px_#3b82f6]"></span>
-                  <p className="text-xs uppercase font-bold tracking-wider text-slate-400">Executive Financial Overview</p>
-                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                    All 3 Pillars Active
-                  </span>
-                </div>
-                <h3 className="font-display text-2xl font-semibold text-white tracking-tight mt-1">
-                  Overall Progress Glance
-                </h3>
-                <p className="text-xs text-slate-400 mt-1 max-w-2xl">
-                  Real-time tracking across your three financial categories: Debt Payment progress, Monthly Spending pace, and Budget Limits health.
-                </p>
-              </div>
-
-              <div className="flex items-center gap-2.5 self-start sm:self-auto">
-                <span className="text-xs text-slate-400">Monthly Net Income:</span>
-                <span className="px-2.5 py-1 rounded-lg bg-slate-800/80 border border-slate-700/60 font-mono text-xs font-bold text-white">
-                  {fmtMoney(income)}
-                </span>
-              </div>
-            </div>
-
-            {/* 3 Core Categories Progress Cards Grid */}
+            <h3 className="font-display text-2xl font-semibold text-white tracking-tight">Overall Progress Glance</h3>
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 mt-6">
-              {/* Card 1: Debt Payment Progress */}
-              <div
-                className="glass rounded-2xl p-5 border border-blue-500/20 hover:border-blue-500/40 transition flex flex-col justify-between bg-gradient-to-b from-blue-950/20 to-slate-900/40 relative overflow-hidden"
-                data-testid="card-glance-debt"
-              >
-                <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-blue-500 to-indigo-500"></div>
-                <div>
-                  <div className="flex items-center justify-between gap-2 mb-3">
-                    <div className="flex items-center gap-2">
-                      <div className="w-8 h-8 rounded-lg bg-blue-500/15 border border-blue-500/30 flex items-center justify-center text-blue-400">
-                        <CreditCard className="w-4 h-4" />
-                      </div>
-                      <div>
-                        <span className="text-[10px] font-semibold text-blue-400 uppercase tracking-wider block">Category 1</span>
-                        <h4 className="font-medium text-white text-sm">Debt Payment Progress</h4>
-                      </div>
-                    </div>
-                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                      {debtPaidPct.toFixed(1)}% Paid Off
-                    </span>
+              {cards.map((card) => (
+                <div key={card.id} className="glass rounded-2xl p-5 flex flex-col" data-testid={`card-glance-${card.id}`}>
+                  <span className="text-xs text-slate-400">{card.title}</span>
+                  <span className="font-display text-2xl font-bold text-white mt-1">{card.value}</span>
+                  <span className="text-[11px] text-slate-400 mt-0.5">{card.note}</span>
+                  <div className="w-full h-2 rounded-full bg-slate-800 overflow-hidden mt-3">
+                    <div className="h-full rounded-full bg-blue-500" style={{ width: `${Math.min(100, Math.max(0, card.pct))}%` }} />
                   </div>
-
-                  <div className="mt-3">
-                    <div className="flex items-baseline justify-between">
-                      <span className="text-xs text-slate-400">Current Balance:</span>
-                      <span className="font-display text-2xl font-bold text-white">{fmtMoney(totalDebt)}</span>
-                    </div>
-                    <p className="text-[11px] text-slate-400 mt-0.5">
-                      Paid off <strong className="text-emerald-400 font-semibold">{fmtMoney(debtPaidEstimate)}</strong> of {fmtMoney(origDebt)} original
-                    </p>
-
-                    <div className="w-full h-2.5 rounded-full bg-slate-800/80 overflow-hidden mt-3 relative border border-white/5">
-                      <div
-                        className="h-full rounded-full bg-gradient-to-r from-blue-500 via-indigo-500 to-emerald-400 transition-all duration-700"
-                        style={{ width: `${Math.min(100, Math.max(5, debtPaidPct))}%` }}
-                      ></div>
-                    </div>
-                    <div className="flex justify-between text-[10px] text-slate-500 mt-1">
-                      <span>Started: {fmtMoney(origDebt)}</span>
-                      <span>Goal: $0 (Debt-Free)</span>
-                    </div>
-                  </div>
-
-                  <div className="mt-4 pt-3 border-t border-white/5 space-y-1.5 text-xs">
-                    <div className="flex items-center justify-between">
-                      <span className="text-slate-400">Monthly Debt Outflow:</span>
-                      <span className="font-mono text-white font-medium">{fmtMoney(totalDebtPayoffs)}/mo</span>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-slate-400">Target Debt-Free Date:</span>
-                      <span className="text-blue-300 font-medium">
-                        {avalanche?.months ? `${avalanche.months} Months` : "Oct 2028 (24 mos)"}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-slate-400">Active Strategy:</span>
-                      <span className="text-slate-300">Save Most Money (Avalanche)</span>
-                    </div>
-                  </div>
+                  <span className="text-xs text-slate-300 mt-3 flex-1">{card.detail}</span>
+                  <button
+                    type="button"
+                    onClick={() => navigate(card.to)}
+                    className="mt-4 w-full py-2 px-3 rounded-xl bg-blue-600/15 hover:bg-blue-600/25 text-blue-400 text-xs font-semibold"
+                  >
+                    {card.action}
+                  </button>
                 </div>
-
-                <button
-                  onClick={() => navigate("/debts")}
-                  className="mt-5 w-full py-2 px-3 rounded-xl bg-blue-600/15 hover:bg-blue-600/25 text-blue-400 hover:text-blue-300 border border-blue-500/30 text-xs font-semibold flex items-center justify-center gap-1.5 transition"
-                >
-                  Open Debt Planner <ArrowRight className="w-3.5 h-3.5" />
-                </button>
-              </div>
-
-              {/* Card 2: Monthly Spending Progress */}
-              <div
-                className="glass rounded-2xl p-5 border border-emerald-500/20 hover:border-emerald-500/40 transition flex flex-col justify-between bg-gradient-to-b from-emerald-950/20 to-slate-900/40 relative overflow-hidden"
-                data-testid="card-glance-spending"
-              >
-                <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-emerald-500 to-teal-400"></div>
-                <div>
-                  <div className="flex items-center justify-between gap-2 mb-3">
-                    <div className="flex items-center gap-2">
-                      <div className="w-8 h-8 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
-                        <ShoppingBag className="w-4 h-4" />
-                      </div>
-                      <div>
-                        <span className="text-[10px] font-semibold text-emerald-400 uppercase tracking-wider block">Category 2</span>
-                        <h4 className="font-medium text-white text-sm">Monthly Spending</h4>
-                      </div>
-                    </div>
-                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-400 border border-blue-500/20">
-                      Day 26 of 31
-                    </span>
-                  </div>
-
-                  <div className="mt-3">
-                    <div className="flex items-baseline justify-between">
-                      <span className="text-xs text-slate-400">Total Month-to-Date:</span>
-                      <span className="font-display text-2xl font-bold text-white">{fmtMoney(totalSpent)}</span>
-                    </div>
-                    <p className="text-[11px] text-slate-400 mt-0.5">
-                      <strong className="text-slate-300 font-semibold">{spendRatio.toFixed(1)}%</strong> of monthly take-home income
-                    </p>
-
-                    <div className="w-full h-2.5 rounded-full bg-slate-800/80 overflow-hidden mt-3 relative border border-white/5">
-                      <div
-                        className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-400 transition-all duration-700"
-                        style={{ width: `${Math.min(100, Math.max(5, spendRatio))}%` }}
-                      ></div>
-                    </div>
-                    <div className="flex justify-between text-[10px] text-slate-500 mt-1">
-                      <span>Spent: {fmtMoney(totalSpent)}</span>
-                      <span>Income: {fmtMoney(income)}</span>
-                    </div>
-                  </div>
-
-                  <div className="mt-4 pt-3 border-t border-white/5 space-y-1.5 text-xs">
-                    <div className="flex items-center justify-between">
-                      <span className="text-slate-400">Daily Spending Pace:</span>
-                      <span className="font-mono text-white font-medium">{fmtMoney(totalSpent / 26)}/day</span>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-slate-400">Debt Transfer Shield:</span>
-                      <span className="font-mono text-emerald-400 font-medium">$560.00 isolated</span>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-slate-400">Verified Transactions:</span>
-                      <span className="text-slate-300">{transactions.length || 14} verified purchases</span>
-                    </div>
-                  </div>
-                </div>
-
-                <button
-                  onClick={() => navigate("/spending?tab=transactions")}
-                  className="mt-5 w-full py-2 px-3 rounded-xl bg-emerald-600/15 hover:bg-emerald-600/25 text-emerald-400 hover:text-emerald-300 border border-emerald-500/30 text-xs font-semibold flex items-center justify-center gap-1.5 transition"
-                >
-                  View Spending & Transactions <ArrowRight className="w-3.5 h-3.5" />
-                </button>
-              </div>
-
-              {/* Card 3: Budget Tracking Progress */}
-              <div
-                className="glass rounded-2xl p-5 border border-purple-500/20 hover:border-purple-500/40 transition flex flex-col justify-between bg-gradient-to-b from-purple-950/20 to-slate-900/40 relative overflow-hidden"
-                data-testid="card-glance-budget"
-              >
-                <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-purple-500 to-amber-400"></div>
-                <div>
-                  <div className="flex items-center justify-between gap-2 mb-3">
-                    <div className="flex items-center gap-2">
-                      <div className="w-8 h-8 rounded-lg bg-purple-500/15 border border-purple-500/30 flex items-center justify-center text-purple-400">
-                        <SlidersHorizontal className="w-4 h-4" />
-                      </div>
-                      <div>
-                        <span className="text-[10px] font-semibold text-purple-400 uppercase tracking-wider block">Category 3</span>
-                        <h4 className="font-medium text-white text-sm">Budget Tracking</h4>
-                      </div>
-                    </div>
-                    <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${budgetCushion >= 0 ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20" : "bg-red-500/10 text-red-400 border border-red-500/20"}`}>
-                      {budgetCushion >= 0 ? "On Track (+4.2%)" : "Over Budget"}
-                    </span>
-                  </div>
-
-                  <div className="mt-3">
-                    <div className="flex items-baseline justify-between">
-                      <span className="text-xs text-slate-400">Assigned Monthly Budget:</span>
-                      <span className="font-display text-2xl font-bold text-white">{fmtMoney(totalBudget)}</span>
-                    </div>
-                    <p className="text-[11px] text-slate-400 mt-0.5">
-                      Remaining Buffer: <strong className={budgetCushion >= 0 ? "text-amber-400 font-semibold" : "text-red-400 font-semibold"}>{budgetCushion >= 0 ? `+${fmtMoney(budgetCushion)}` : `-${fmtMoney(Math.abs(budgetCushion))}`}</strong>
-                    </p>
-
-                    <div className="w-full h-2.5 rounded-full bg-slate-800/80 overflow-hidden mt-3 relative border border-white/5">
-                      <div
-                        className={`h-full rounded-full transition-all duration-700 ${budgetPct > 100 ? "bg-red-500" : "bg-gradient-to-r from-purple-500 via-indigo-500 to-amber-400"}`}
-                        style={{ width: `${Math.min(100, Math.max(5, budgetPct))}%` }}
-                      ></div>
-                    </div>
-                    <div className="flex justify-between text-[10px] text-slate-500 mt-1">
-                      <span>Used: {budgetPct.toFixed(1)}%</span>
-                      <span>Cap: {fmtMoney(totalBudget)}</span>
-                    </div>
-                  </div>
-
-                  <div className="mt-4 pt-3 border-t border-white/5 space-y-1.5 text-xs">
-                    <div className="flex items-center justify-between">
-                      <span className="text-slate-400">Category Limits:</span>
-                      <span className="text-emerald-400 font-medium">8 of 9 on track</span>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-slate-400">Attention Flag:</span>
-                      <span className="text-amber-300 font-medium">Food & Dining (+$30 over cap)</span>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-slate-400">Net Unallocated Buffer:</span>
-                      <span className="font-mono text-emerald-400 font-medium">{netBuffer >= 0 ? `+${fmtMoney(netBuffer)}` : `-${fmtMoney(Math.abs(netBuffer))}`}</span>
-                    </div>
-                  </div>
-                </div>
-
-                <button
-                  onClick={() => navigate("/spending?action=edit-budget")}
-                  className="mt-5 w-full py-2 px-3 rounded-xl bg-purple-600/15 hover:bg-purple-600/25 text-purple-300 hover:text-purple-200 border border-purple-500/30 text-xs font-semibold flex items-center justify-center gap-1.5 transition"
-                >
-                  Adjust Monthly Budget <ArrowRight className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </div>
-
-            {/* Bottom: Unified Cash Flow Allocation Strip */}
-            <div className="mt-6 pt-5 border-t border-white/5">
-              <div className="p-4 rounded-xl bg-slate-900/50 border border-white/5">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
-                  <div>
-                    <h5 className="text-xs uppercase font-bold tracking-wider text-slate-400">
-                      Monthly Cash Flow Allocation ({fmtMoney(income)} Net Take-Home)
-                    </h5>
-                    <p className="text-[11px] text-slate-500">
-                      Clear breakdown of how your monthly income is flowing across Living Spending, Debt Payoff, and Free Cash Buffer.
-                    </p>
-                  </div>
-                  <div className="text-xs font-medium text-slate-300">
-                    Unallocated Buffer: <strong className="text-emerald-400 font-mono">{netBuffer >= 0 ? `+${fmtMoney(netBuffer)}` : `-${fmtMoney(Math.abs(netBuffer))}`}</strong>
-                  </div>
-                </div>
-
-                {/* Multi-segment Cash Flow Bar */}
-                <div className="w-full h-3 rounded-full bg-slate-800 overflow-hidden flex">
-                  <div
-                    className="h-full bg-emerald-500 transition-all duration-700"
-                    style={{ width: `${Math.min(100, Math.max(2, (totalSpent / income) * 100))}%` }}
-                    title={`Living Spending: ${fmtMoney(totalSpent)} (${((totalSpent / income) * 100).toFixed(1)}%)`}
-                  ></div>
-                  <div
-                    className="h-full bg-blue-500 transition-all duration-700"
-                    style={{ width: `${Math.min(100, Math.max(2, (totalDebtPayoffs / income) * 100))}%` }}
-                    title={`Debt Payments: ${fmtMoney(totalDebtPayoffs)} (${((totalDebtPayoffs / income) * 100).toFixed(1)}%)`}
-                  ></div>
-                  <div
-                    className="h-full bg-amber-400 transition-all duration-700"
-                    style={{ width: `${Math.min(100, Math.max(2, (Math.max(0, netBuffer) / income) * 100))}%` }}
-                    title={`Free Buffer: ${fmtMoney(Math.max(0, netBuffer))} (${((Math.max(0, netBuffer) / income) * 100).toFixed(1)}%)`}
-                  ></div>
-                </div>
-
-                {/* Legend */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-3 pt-3 border-t border-white/5 text-xs">
-                  <div className="flex items-center gap-2">
-                    <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0"></span>
-                    <span className="text-slate-400">Living Spending:</span>
-                    <strong className="text-white font-mono">{fmtMoney(totalSpent)}</strong>
-                    <span className="text-slate-500 text-[11px]">({((totalSpent / income) * 100).toFixed(1)}%)</span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="w-2.5 h-2.5 rounded-full bg-blue-500 shrink-0"></span>
-                    <span className="text-slate-400">Debt Payoff:</span>
-                    <strong className="text-white font-mono">{fmtMoney(totalDebtPayoffs)}</strong>
-                    <span className="text-slate-500 text-[11px]">({((totalDebtPayoffs / income) * 100).toFixed(1)}%)</span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0"></span>
-                    <span className="text-slate-400">Net Cushion:</span>
-                    <strong className="text-emerald-400 font-mono">{netBuffer >= 0 ? `+${fmtMoney(netBuffer)}` : `-${fmtMoney(Math.abs(netBuffer))}`}</strong>
-                    <span className="text-slate-500 text-[11px]">({((Math.max(0, netBuffer) / income) * 100).toFixed(1)}%)</span>
-                  </div>
-                </div>
-              </div>
+              ))}
             </div>
           </div>
         );
@@ -2767,7 +2138,7 @@ export default function Dashboard() {
           <PaymentCalendar
             debts={debts}
             strategy="avalanche"
-            extra={200}
+            extra={0}
             onRefreshDebts={() => api.get("/debts").then((r) => setDebts(r.data))}
           />
         );
@@ -2971,178 +2342,6 @@ export default function Dashboard() {
               Add debt
             </button>
           </div>
-        </div>
-
-        {/* Top In-App Alerts & Plaid Reconciliation Notification Strip */}
-        <div className="mb-8">
-          <div className="p-3.5 sm:p-4 rounded-2xl bg-gradient-to-r from-blue-950/40 via-slate-900/90 to-slate-900 border border-blue-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-lg">
-            <div className="flex items-center gap-3">
-              <div className="relative">
-                <div className="w-9 h-9 rounded-xl bg-blue-600/20 border border-blue-500/40 flex items-center justify-center text-blue-400">
-                  <Bell className="w-4 h-4" />
-                </div>
-                {alerts.length > 0 && (
-                  <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-emerald-500 text-white text-[10px] font-bold flex items-center justify-center ring-2 ring-slate-950">
-                    {alerts.length}
-                  </span>
-                )}
-              </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-bold text-white">
-                    Plaid Live Sync &amp; Protection Engine
-                  </span>
-                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/20 font-semibold flex items-center gap-1">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                    Live Active
-                  </span>
-                </div>
-                <p className="text-xs text-slate-300 mt-0.5">
-                  {alerts.filter((a) => a.type === "reconciled").length} bank payments auto-reconciled this cycle &bull; {alerts.filter((a) => a.type === "protection").length} credit score protection alert
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2 self-start sm:self-auto">
-              <button
-                type="button"
-                onClick={simulateNewPlaidPayment}
-                className="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white border border-white/10 text-xs font-medium transition flex items-center gap-1.5"
-                title="Test real-time Plaid webhook event"
-              >
-                <Zap className="w-3 h-3 text-amber-400" />
-                Simulate Payment Match
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowAlertDrawer(!showAlertDrawer)}
-                className="px-3.5 py-1.5 rounded-lg bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 border border-blue-500/30 text-xs font-semibold transition flex items-center gap-1.5"
-              >
-                {showAlertDrawer ? "Hide Alert Center" : `View Alerts (${alerts.length})`}
-              </button>
-            </div>
-          </div>
-
-          {/* Expandable Alert Center Drawer */}
-          {showAlertDrawer && (
-            <div className="mt-3 p-5 rounded-2xl glass border border-white/10 space-y-4 animate-fadeIn shadow-2xl">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-white/10">
-                <div className="flex items-center gap-2">
-                  <ShieldCheck className="w-4 h-4 text-blue-400" />
-                  <h4 className="font-display text-sm font-semibold text-white">
-                    Plaid Automated Payment Reconciliation &amp; Protection Alerts
-                  </h4>
-                </div>
-
-                {/* Filter Chips */}
-                <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                  <button
-                    type="button"
-                    onClick={() => setAlertFilter("all")}
-                    className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition ${
-                      alertFilter === "all" ? "bg-blue-600 text-white" : "bg-white/5 text-slate-400 hover:text-white"
-                    }`}
-                  >
-                    All ({alerts.length})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setAlertFilter("reconciled")}
-                    className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition ${
-                      alertFilter === "reconciled" ? "bg-blue-600 text-white" : "bg-white/5 text-slate-400 hover:text-white"
-                    }`}
-                  >
-                    ⚡ Plaid Reconciled ({alerts.filter((a) => a.type === "reconciled").length})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setAlertFilter("protection")}
-                    className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition ${
-                      alertFilter === "protection" ? "bg-blue-600 text-white" : "bg-white/5 text-slate-400 hover:text-white"
-                    }`}
-                  >
-                    ⚠️ Credit Protection ({alerts.filter((a) => a.type === "protection").length})
-                  </button>
-                </div>
-              </div>
-
-              {/* Alert Items List */}
-              <div className="space-y-3">
-                {alerts
-                  .filter((a) => alertFilter === "all" || a.type === alertFilter)
-                  .map((alert) => (
-                    <div
-                      key={alert.id}
-                      className={`p-4 rounded-xl border transition flex flex-col sm:flex-row sm:items-start justify-between gap-3 ${
-                        alert.type === "reconciled"
-                          ? "bg-emerald-500/5 border-emerald-500/20"
-                          : alert.type === "protection"
-                          ? "bg-amber-500/5 border-amber-500/20"
-                          : "bg-blue-500/5 border-blue-500/20"
-                      }`}
-                    >
-                      <div className="flex items-start gap-3">
-                        <div
-                          className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 mt-0.5 ${
-                            alert.type === "reconciled"
-                              ? "bg-emerald-500/20 text-emerald-400"
-                              : alert.type === "protection"
-                              ? "bg-amber-500/20 text-amber-400"
-                              : "bg-blue-500/20 text-blue-400"
-                          }`}
-                        >
-                          {alert.type === "reconciled" ? (
-                            <Zap className="w-4 h-4" />
-                          ) : alert.type === "protection" ? (
-                            <AlertCircle className="w-4 h-4" />
-                          ) : (
-                            <ShieldCheck className="w-4 h-4" />
-                          )}
-                        </div>
-
-                        <div>
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-xs font-semibold text-white">
-                              {alert.title}
-                            </span>
-                            <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded bg-white/5 border border-white/10 text-slate-300">
-                              {alert.badge}
-                            </span>
-                            <span className="text-[11px] text-slate-500">
-                              {alert.date}
-                            </span>
-                          </div>
-
-                          <p className="text-xs text-slate-300 mt-1 leading-relaxed">
-                            {alert.desc}
-                          </p>
-
-                          <div className="flex flex-wrap items-center gap-3 mt-2 text-[11px] text-slate-400 font-mono">
-                            {alert.sourceAccount && (
-                              <span>From: <strong className="text-slate-200">{alert.sourceAccount}</strong></span>
-                            )}
-                            {alert.destAccount && (
-                              <span>To: <strong className="text-slate-200">{alert.destAccount}</strong></span>
-                            )}
-                            <span className="text-emerald-400 font-semibold">{alert.impact}</span>
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-2 self-end sm:self-center shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => dismissAlert(alert.id)}
-                          className="px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white text-xs transition"
-                        >
-                          Dismiss
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-              </div>
-            </div>
-          )}
         </div>
 
         {/* Customizable Sticky Layout Toolbar */}
