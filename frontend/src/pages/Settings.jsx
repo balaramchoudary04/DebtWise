@@ -214,7 +214,6 @@ export default function Settings() {
     try {
       const { data } = await api.post("/subscription/checkout", {
         package_id: packageId,
-        origin_url: window.location.origin,
       });
       window.location.href = data.url;
     } catch (e) {
@@ -329,7 +328,7 @@ export default function Settings() {
           </div>
         </div>
         <p className="text-sm text-slate-400 mb-5">
-          We'll remind you 3 days before and on the due date for any debt with a due date.
+          We'll remind you 3 days before and on the due date for any debt with a due date, when email or SMS delivery is set up.
         </p>
         <div className="space-y-3">
           <ToggleRow

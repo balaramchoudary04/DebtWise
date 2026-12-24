@@ -18,24 +18,7 @@ export default function DebtProgressHistory({ debts = [] }) {
     api
       .get("/debts/history")
       .then((res) => setData(res.data))
-      .catch(() => {
-        const cur = debts.reduce((s, d) => s + d.balance, 0);
-        const paidDown = Math.round(debts.reduce((s, d) => s + d.min_payment, 0) * 1.5);
-        setData({
-          starting_balance: cur + paidDown,
-          current_balance: cur,
-          total_paid_down: paidDown,
-          reduction_percentage: Math.round((paidDown / (cur + paidDown)) * 100),
-          history: [
-            { month: "May 26", balance: cur + paidDown },
-            { month: "Jun 26", balance: cur + paidDown * 0.8 },
-            { month: "Jul 26", balance: cur + paidDown * 0.6 },
-            { month: "Aug 26", balance: cur + paidDown * 0.4 },
-            { month: "Sep 26", balance: cur + paidDown * 0.2 },
-            { month: "Oct 26", balance: cur },
-          ],
-        });
-      })
+      .catch(() => setData(null))
       .finally(() => setLoading(false));
   }, [debts]);
 

@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useState, useCallback, useMemo } from "react";
 import { api, formatApiErrorDetail } from "../lib/api";
+import { supabase } from "../lib/supabase";
 
 const AuthContext = createContext(null);
 
@@ -9,55 +10,70 @@ export function AuthProvider({ children }) {
 
   const checkAuth = useCallback(async () => {
     try {
-      const { data } = await api.get("/auth/me");
-      setUser(data);
+      // getSession also completes a Google redirect before resolving
+      const { data } = await supabase.auth.getSession();
+      if (!data.session) {
+        setUser(false);
+        return null;
+      }
+      const { data: profile } = await api.get("/auth/me");
+      setUser(profile);
+      return profile;
     } catch {
       setUser(false);
+      return null;
     } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    // If returning from Google OAuth callback (URL fragment contains session_id),
-    // skip /auth/me — AuthCallback will exchange the session first.
-    if (window.location.hash?.includes("session_id=")) {
-      setLoading(false);
-      return;
-    }
     checkAuth();
+    const { data } = supabase.auth.onAuthStateChange((event) => {
+      if (event === "SIGNED_OUT") setUser(false);
+    });
+    return () => data.subscription.unsubscribe();
+  }, [checkAuth]);
+
+  const requireProfile = useCallback(async () => {
+    const profile = await checkAuth();
+    if (!profile) throw new Error("Signed in, but the DebtWise server could not be reached.");
+    return profile;
   }, [checkAuth]);
 
   const login = useCallback(async (email, password) => {
-    const { data } = await api.post("/auth/login", { email, password });
-    setUser(data);
-    return data;
-  }, []);
+    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    if (error) throw error;
+    return requireProfile();
+  }, [requireProfile]);
 
+  // Returns null when Supabase wants the email address confirmed first.
   const register = useCallback(async (email, password, name) => {
-    const { data } = await api.post("/auth/register", { email, password, name });
-    setUser(data);
-    return data;
+    const { data, error } = await supabase.auth.signUp({
+      email,
+      password,
+      options: { data: { name }, emailRedirectTo: `${window.location.origin}/login` },
+    });
+    if (error) throw error;
+    return data.session ? requireProfile() : null;
+  }, [requireProfile]);
+
+  const loginWithGoogle = useCallback(async () => {
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: { redirectTo: `${window.location.origin}/login` },
+    });
+    if (error) throw error;
   }, []);
 
   const logout = useCallback(async () => {
-    try {
-      await api.post("/auth/logout");
-    } catch {
-      // ignore
-    }
+    await supabase.auth.signOut();
     setUser(false);
   }, []);
 
-  const exchangeSession = useCallback(async (code, redirect_uri) => {
-    const { data } = await api.post("/auth/session", { code, redirect_uri });
-    setUser(data);
-    return data;
-  }, []);
-
   const value = useMemo(
-    () => ({ user, loading, login, register, logout, exchangeSession, checkAuth, formatApiErrorDetail }),
-    [user, loading, login, register, logout, exchangeSession, checkAuth]
+    () => ({ user, loading, login, register, loginWithGoogle, logout, checkAuth, formatApiErrorDetail }),
+    [user, loading, login, register, loginWithGoogle, logout, checkAuth]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
