@@ -5,6 +5,7 @@ import { AuthProvider, useAuth } from "./contexts/AuthContext";
 import Landing from "./pages/Landing";
 import Login from "./pages/Login";
 import Dashboard from "./pages/Dashboard";
+import Calendar from "./pages/Calendar";
 import Debts from "./pages/Debts";
 import Strategies from "./pages/Strategies";
 import StrategyDetail from "./pages/StrategyDetail";
@@ -40,6 +41,7 @@ function AppRouter() {
         }
       >
         <Route path="/dashboard" element={<Dashboard />} />
+        <Route path="/calendar" element={<Calendar />} />
         <Route path="/spending" element={<SpendingBudget />} />
         <Route path="/budget" element={<Navigate to="/spending" replace />} />
         <Route path="/debts" element={<Debts />} />

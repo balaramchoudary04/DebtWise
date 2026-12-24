@@ -25,7 +25,13 @@ async def connect():
     if not config.DATABASE_URL:
         raise RuntimeError("DATABASE_URL is not set (see backend/.env.example)")
     # statement_cache_size=0 keeps Supabase's transaction pooler happy.
-    _pool = await asyncpg.create_pool(config.DATABASE_URL, init=_init_connection, statement_cache_size=0)
+    # Supabase's session pooler allows 15 clients in total, so keep the pool small,
+    # drop idle connections, and fail instead of hanging on a dead one.
+    _pool = await asyncpg.create_pool(
+        config.DATABASE_URL, init=_init_connection, statement_cache_size=0,
+        min_size=1, max_size=5, max_inactive_connection_lifetime=60,
+        timeout=10, command_timeout=30,
+    )
 
 
 async def disconnect():

@@ -108,6 +108,12 @@ def test_budget_and_transactions(client, make_user):
     dining = next(c for c in built["categories"] if c["id"] == "dining")
     assert dining["budget"] == 180 and built["target_surplus"] == 6000 - 180
 
+    # a limit set on a category with no spending yet is kept
+    rent = [{"id": "housing", "name": "Housing", "budget": 1500}, {"id": "dining", "name": "Food & Dining", "budget": 0}]
+    client.put("/api/user/budget-planner", headers=h, json={"monthly_income": 6000, "categories": rent})
+    built = client.post("/api/user/budget-planner/auto-build", headers=h).json()
+    assert [c["budget"] for c in built["categories"]] == [1500, 180]
+
 
 def test_new_account_starts_empty(client, make_user):
     h = make_user()["headers"]

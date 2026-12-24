@@ -1,5 +1,5 @@
 """Month-by-month payoff simulation (pure functions, no I/O)."""
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from typing import Dict, List, Optional
 
 
@@ -80,7 +80,11 @@ def simulate_strategy(
     total_interest = sum(s["interest_total"] for s in state.values())
     total_paid = sum(s["paid_total"] for s in state.values())
 
-    payoff_date = (datetime.now(timezone.utc) + timedelta(days=30 * month)).strftime("%b %Y") if month > 0 else None
+    payoff_date = None
+    if month > 0:
+        today = datetime.now(timezone.utc)
+        year, month0 = divmod(today.year * 12 + today.month - 1 + month, 12)
+        payoff_date = datetime(year, month0 + 1, 1).strftime("%b %Y")
 
     return {
         "months": month,

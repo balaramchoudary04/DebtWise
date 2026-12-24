@@ -86,6 +86,9 @@ async def auto_build_budget(payload: Optional[AutoBuildRequest] = None, user: di
     categories = []
     for c in saved.get("categories") or empty_categories():
         actual = float(spent.get(c["name"], 0))
+        if not actual:  # nothing recorded yet: leave the user's own limit alone
+            categories.append({**c, "spent": 0})
+            continue
         limit = actual * (1 - trim) if c["id"] in FLEXIBLE else actual
         categories.append({**c, "spent": actual, "budget": round(limit, 2), "auto_recommended": True})
 
